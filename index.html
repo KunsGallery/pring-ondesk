@@ -6,19 +6,22 @@
   <title>Pring</title>
   <style>
     :root {
-      --bg1: #fff7fb;
-      --bg2: #eef6ff;
-      --panel: rgba(255,255,255,0.72);
-      --line: rgba(70,90,130,0.12);
-      --text: #304057;
-      --muted: #7a8aa5;
-      --accent: #7faeff;
-      --good: #8ce4b2;
-      --warm: #ffc9d6;
-      --warn: #ffd98c;
+      --bg1: #0d1017;
+      --bg2: #151b25;
+      --bg3: #1d2430;
+      --panel: rgba(255, 255, 255, 0.06);
+      --line: rgba(255, 255, 255, 0.08);
+      --text: #eef3ff;
+      --muted: #9aa7c3;
+      --accent: #9dc3ff;
+      --good: #9af0c0;
+      --warn: #ffd37e;
+      --pink: #ffb7c9;
+      --eye: #cde1ff;
     }
 
     * { box-sizing: border-box; }
+
     html, body {
       margin: 0;
       width: 100%;
@@ -27,9 +30,10 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Pretendard", sans-serif;
       color: var(--text);
       background:
-        radial-gradient(circle at top left, rgba(255, 205, 225, 0.45), transparent 30%),
-        radial-gradient(circle at top right, rgba(174, 219, 255, 0.45), transparent 35%),
-        linear-gradient(180deg, var(--bg1), var(--bg2));
+        radial-gradient(circle at top left, rgba(120, 145, 255, 0.16), transparent 30%),
+        radial-gradient(circle at top right, rgba(140, 220, 255, 0.10), transparent 25%),
+        radial-gradient(circle at bottom, rgba(255,255,255,0.03), transparent 35%),
+        linear-gradient(180deg, var(--bg1), var(--bg2) 55%, var(--bg3));
     }
 
     .app {
@@ -62,7 +66,7 @@
       -webkit-backdrop-filter: blur(18px);
       border-radius: 22px;
       padding: 14px 16px;
-      box-shadow: 0 14px 40px rgba(97, 116, 155, 0.12);
+      box-shadow: 0 14px 40px rgba(0,0,0,0.32);
     }
 
     .topline {
@@ -98,12 +102,12 @@
       height: 9px;
       border-radius: 50%;
       background: var(--warn);
-      box-shadow: 0 0 12px rgba(255, 217, 140, 0.55);
+      box-shadow: 0 0 12px rgba(255, 211, 126, 0.45);
     }
 
     .dot.live {
       background: var(--good);
-      box-shadow: 0 0 14px rgba(140, 228, 178, 0.65);
+      box-shadow: 0 0 14px rgba(154, 240, 192, 0.55);
     }
 
     .controls {
@@ -133,8 +137,8 @@
 
     button {
       appearance: none;
-      border: 1px solid rgba(90,110,150,0.1);
-      background: rgba(255,255,255,0.68);
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.08);
       color: var(--text);
       padding: 12px 16px;
       border-radius: 16px;
@@ -144,7 +148,7 @@
     }
 
     button:hover {
-      background: rgba(255,255,255,0.84);
+      background: rgba(255,255,255,0.12);
     }
 
     button:disabled {
@@ -216,9 +220,9 @@
     let isListening = false;
     let isSpeaking = false;
     let idleTimer = null;
-    let afterWakePromptPlayed = false;
+    let moodTimer = null;
 
-    const pet = {
+    const cat = {
       blink: 0,
       blinkTarget: 0,
       nextBlinkAt: performance.now() + 1600,
@@ -231,7 +235,15 @@
       targetPupilX: 0,
       targetPupilY: 0,
       nextLookAt: performance.now() + 1200,
-      earLift: 0
+      earLift: 0,
+      tailSwing: 0,
+      tailTarget: 0,
+      bodyBob: 0,
+      sleepy: 0,
+      happy: 0,
+      surprised: 0,
+      lastInteractionAt: Date.now(),
+      mood: "idle"
     };
 
     function setStatus(text, live = false) {
@@ -269,189 +281,299 @@
       ctx.closePath();
     }
 
-    function drawEye(x, y, w, h, px, py) {
+    function setMood(nextMood) {
+      cat.mood = nextMood;
+      cat.lastInteractionAt = Date.now();
+    }
+
+    function drawGlow(cx, cy, w, h) {
+      const g = ctx.createRadialGradient(cx, cy - h * 0.2, 10, cx, cy, h * 0.9);
+      g.addColorStop(0, "rgba(160, 195, 255, 0.16)");
+      g.addColorStop(0.4, "rgba(110, 145, 255, 0.10)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+
+    function drawEar(x, y, rotation, lift) {
+      ctx.save();
+      ctx.translate(x, y - lift);
+      ctx.rotate(rotation);
+
+      ctx.beginPath();
+      ctx.moveTo(0, -74);
+      ctx.quadraticCurveTo(44, -28, 14, 28);
+      ctx.quadraticCurveTo(-10, 14, -22, -12);
+      ctx.quadraticCurveTo(-30, -38, 0, -74);
+      ctx.closePath();
+
+      const earGrad = ctx.createLinearGradient(0, -74, 0, 28);
+      earGrad.addColorStop(0, "#1a1e27");
+      earGrad.addColorStop(1, "#0e1118");
+      ctx.fillStyle = earGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -48);
+      ctx.quadraticCurveTo(20, -20, 6, 10);
+      ctx.quadraticCurveTo(-8, -10, -2, -30);
+      ctx.quadraticCurveTo(0, -40, 0, -48);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255, 181, 201, 0.22)";
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawEye(x, y, width, openRatio, pupilX, pupilY, mood) {
       ctx.save();
       ctx.translate(x, y);
 
+      const eyeHeight = Math.max(3, openRatio);
+
+      if (mood === "happy") {
+        ctx.strokeStyle = "rgba(221,233,255,0.95)";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-18, 2);
+        ctx.quadraticCurveTo(0, 16, 18, 2);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
       ctx.beginPath();
-      ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#2e3f59";
+      ctx.ellipse(0, 0, width / 2, eyeHeight / 2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#dbe7ff";
       ctx.fill();
 
-      const shineX = clamp(px, -8, 8);
-      const shineY = clamp(py, -5, 5);
+      const pupilW = mood === "surprised" ? 13 : 10;
+      const pupilH = mood === "sleepy" ? 10 : 15;
 
-      if (h > 5) {
+      if (eyeHeight > 6) {
+        const ox = clamp(pupilX, -10, 10);
+        const oy = clamp(pupilY, -7, 7);
+
         ctx.beginPath();
-        ctx.ellipse(shineX, shineY, 8, 11, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "#1f2a3b";
+        ctx.ellipse(ox, oy, pupilW, pupilH, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#0c1017";
         ctx.fill();
 
         ctx.beginPath();
-        ctx.arc(shineX + 3, shineY - 4, 3, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,255,255,0.95)";
+        ctx.arc(ox + 4, oy - 5, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.98)";
         ctx.fill();
       }
 
       ctx.restore();
     }
 
-    function drawPet() {
+    function drawTail(baseX, baseY, swing, active) {
+      ctx.save();
+      ctx.translate(baseX, baseY);
+
+      ctx.strokeStyle = active ? "rgba(28,32,41,0.98)" : "rgba(20,24,31,0.96)";
+      ctx.lineWidth = 22;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(
+        26 + swing * 0.4, -40,
+        60 + swing * 0.7, -95,
+        32 + swing, -150
+      );
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.05)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, -3);
+      ctx.bezierCurveTo(
+        18 + swing * 0.25, -35,
+        42 + swing * 0.4, -82,
+        24 + swing * 0.55, -138
+      );
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawCat() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       const now = performance.now();
 
       ctx.clearRect(0, 0, w, h);
+      drawGlow(w * 0.5, h * 0.45, w, h);
 
-      const bg = ctx.createRadialGradient(w * 0.5, h * 0.35, 10, w * 0.5, h * 0.55, h * 0.8);
-      bg.addColorStop(0, "rgba(163, 206, 255, 0.18)");
-      bg.addColorStop(0.45, "rgba(255, 192, 218, 0.12)");
-      bg.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
+      const inactiveMs = Date.now() - cat.lastInteractionAt;
+      const shouldSleep = !wakeMode && !isConnected && !isListening && !isSpeaking && inactiveMs > 12000;
 
-      if (now > pet.nextBlinkAt) {
-        pet.blinkTarget = 1;
-        pet.nextBlinkAt = now + 2500 + Math.random() * 2400;
-      }
-      pet.blink = lerp(pet.blink, pet.blinkTarget, 0.2);
-      if (pet.blink > 0.92) pet.blinkTarget = 0;
+      cat.sleepy = lerp(cat.sleepy, shouldSleep ? 1 : 0, 0.03);
+      cat.happy = lerp(cat.happy, cat.mood === "happy" ? 1 : 0, 0.08);
+      cat.surprised = lerp(cat.surprised, cat.mood === "surprised" ? 1 : 0, 0.12);
 
-      if (now > pet.nextLookAt) {
-        const range = isSpeaking ? 12 : isListening ? 8 : wakeMode ? 10 : 18;
-        pet.targetPupilX = (Math.random() - 0.5) * range;
-        pet.targetPupilY = (Math.random() - 0.5) * range * 0.5;
-        pet.targetHeadX = (Math.random() - 0.5) * (wakeMode ? 10 : 18);
-        pet.targetHeadY = (Math.random() - 0.5) * 8;
-        pet.nextLookAt = now + 1000 + Math.random() * 1800;
+      if (now > cat.nextBlinkAt) {
+        cat.blinkTarget = 1;
+        cat.nextBlinkAt = now + 2300 + Math.random() * 2600;
       }
 
-      pet.pupilX = lerp(pet.pupilX, pet.targetPupilX, 0.05);
-      pet.pupilY = lerp(pet.pupilY, pet.targetPupilY, 0.05);
-      pet.headX = lerp(pet.headX, pet.targetHeadX, 0.04);
-      pet.headY = lerp(pet.headY, pet.targetHeadY, 0.04);
-      pet.earLift = lerp(pet.earLift, wakeMode || isListening ? 1 : 0, 0.08);
+      cat.blink = lerp(cat.blink, cat.blinkTarget, 0.22);
+      if (cat.blink > 0.92) cat.blinkTarget = 0;
 
-      const breathe = Math.sin(now * 0.0018) * 5;
-      const cx = w / 2 + pet.headX;
-      const cy = h / 2 + pet.headY + breathe;
+      if (now > cat.nextLookAt) {
+        const range = isSpeaking ? 10 : isListening ? 8 : wakeMode ? 9 : 18;
+        cat.targetPupilX = (Math.random() - 0.5) * range;
+        cat.targetPupilY = (Math.random() - 0.5) * range * 0.5;
+        cat.targetHeadX = (Math.random() - 0.5) * (wakeMode ? 8 : 18);
+        cat.targetHeadY = (Math.random() - 0.5) * 8;
+        cat.tailTarget = isSpeaking ? 24 : isListening ? 16 : wakeMode ? 10 : (Math.random() - 0.5) * 20;
+        cat.nextLookAt = now + 900 + Math.random() * 1700;
+      }
+
+      cat.pupilX = lerp(cat.pupilX, cat.targetPupilX, 0.05);
+      cat.pupilY = lerp(cat.pupilY, cat.targetPupilY, 0.05);
+      cat.headX = lerp(cat.headX, cat.targetHeadX, 0.04);
+      cat.headY = lerp(cat.headY, cat.targetHeadY, 0.04);
+      cat.earLift = lerp(cat.earLift, wakeMode || isListening ? 1 : 0, 0.08);
+      cat.tailSwing = lerp(cat.tailSwing, cat.tailTarget, 0.05);
+      cat.bodyBob = Math.sin(now * 0.0018) * 5;
+
+      const cx = w / 2 + cat.headX;
+      const cy = h / 2 + cat.headY + cat.bodyBob + 20;
 
       ctx.beginPath();
-      ctx.fillStyle = "rgba(165, 198, 255, 0.12)";
-      ctx.ellipse(cx, cy + 90, Math.min(w, h) * 0.18, Math.min(w, h) * 0.08, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(120,150,255,0.10)";
+      ctx.ellipse(cx, cy + 140, Math.min(w, h) * 0.18, Math.min(w, h) * 0.07, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const faceW = Math.min(w * 0.42, 360);
-      const faceH = Math.min(h * 0.34, 300);
-      const faceR = 120;
+      drawTail(cx + 88, cy + 88, Math.sin(now * 0.0038) * 14 + cat.tailSwing, isSpeaking || isListening);
 
       ctx.save();
       ctx.translate(cx, cy);
 
-      const rot = Math.sin(now * 0.0016) * 0.02 + (isSpeaking ? Math.sin(now * 0.006) * 0.015 : 0);
-      ctx.rotate(rot);
+      const headRot = Math.sin(now * 0.0014) * 0.015 + (isSpeaking ? Math.sin(now * 0.007) * 0.02 : 0);
+      ctx.rotate(headRot);
 
       // ears
       ctx.save();
-      ctx.translate(0, -faceH * 0.42);
-
-      drawEar(-faceW * 0.22, -20 - pet.earLift * 8, -0.45);
-      drawEar(faceW * 0.22, -20 - pet.earLift * 8, 0.45);
-
+      ctx.translate(0, -86);
+      drawEar(-62, -8, -0.46, cat.earLift * 10);
+      drawEar(62, -8, 0.46, cat.earLift * 10);
       ctx.restore();
 
-      // face
+      // body
       ctx.beginPath();
-      ctx.fillStyle = "#fffdfd";
-      ctx.ellipse(0, 8, faceW * 0.52, faceH * 0.56, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 78, 88, 92, 0, 0, Math.PI * 2);
+      let bodyGrad = ctx.createLinearGradient(0, -10, 0, 170);
+      bodyGrad.addColorStop(0, "#1a1e27");
+      bodyGrad.addColorStop(0.45, "#12161d");
+      bodyGrad.addColorStop(1, "#0b0e14");
+      ctx.fillStyle = bodyGrad;
       ctx.fill();
-      ctx.strokeStyle = "rgba(100,120,160,0.12)";
+
+      // chest
+      ctx.beginPath();
+      ctx.ellipse(0, 100, 34, 28, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.fill();
+
+      // head
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 112, 96, 0, 0, Math.PI * 2);
+      let faceGrad = ctx.createLinearGradient(0, -96, 0, 96);
+      faceGrad.addColorStop(0, "#1d212b");
+      faceGrad.addColorStop(0.55, "#131821");
+      faceGrad.addColorStop(1, "#0a0d13");
+      ctx.fillStyle = faceGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
       ctx.lineWidth = 1.2;
       ctx.stroke();
 
       // cheeks
-      ctx.fillStyle = "rgba(255, 191, 210, 0.35)";
+      ctx.fillStyle = "rgba(255, 165, 190, 0.08)";
       ctx.beginPath();
-      ctx.ellipse(-faceW * 0.24, 36, 24, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(-48, 26, 20, 11, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.ellipse(faceW * 0.24, 36, 24, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(48, 26, 20, 11, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // eyes
-      const eyeY = -8;
-      const eyeGap = faceW * 0.19;
-      const eyeH = lerp(34, 2.5, pet.blink);
-      drawEye(-eyeGap, eyeY, 40, eyeH, pet.pupilX, pet.pupilY);
-      drawEye(eyeGap, eyeY, 40, eyeH, pet.pupilX, pet.pupilY);
+      const eyeOpenBase = 34 - cat.sleepy * 14;
+      const blinkAdjusted = lerp(eyeOpenBase, 3, cat.blink);
+      const moodNow =
+        cat.happy > 0.65 ? "happy" :
+        cat.surprised > 0.45 ? "surprised" :
+        cat.sleepy > 0.7 ? "sleepy" :
+        "idle";
+
+      drawEye(-42, -6, 42, blinkAdjusted, cat.pupilX, cat.pupilY, moodNow);
+      drawEye(42, -6, 42, blinkAdjusted, cat.pupilX, cat.pupilY, moodNow);
 
       // nose
       ctx.beginPath();
-      ctx.moveTo(0, 18);
-      ctx.lineTo(-8, 8);
-      ctx.lineTo(8, 8);
+      ctx.moveTo(0, 26);
+      ctx.lineTo(-9, 14);
+      ctx.lineTo(9, 14);
       ctx.closePath();
-      ctx.fillStyle = "#ffb7c9";
+      ctx.fillStyle = "rgba(255, 176, 200, 0.9)";
       ctx.fill();
 
       // mouth
-      ctx.strokeStyle = "#5d6f8b";
+      ctx.strokeStyle = "rgba(227,235,255,0.92)";
       ctx.lineWidth = 4.5;
       ctx.lineCap = "round";
       ctx.beginPath();
-      if (isSpeaking) {
-        const open = 10 + Math.abs(Math.sin(now * 0.02)) * 10;
-        ctx.moveTo(-10, 26);
-        ctx.quadraticCurveTo(-6, 28 + open, 0, 30);
-        ctx.quadraticCurveTo(6, 28 + open, 10, 26);
+
+      if (cat.happy > 0.6) {
+        ctx.moveTo(-12, 34);
+        ctx.quadraticCurveTo(-8, 48, 0, 42);
+        ctx.quadraticCurveTo(8, 48, 12, 34);
+      } else if (isSpeaking) {
+        const open = 8 + Math.abs(Math.sin(now * 0.025)) * 12;
+        ctx.moveTo(-12, 33);
+        ctx.quadraticCurveTo(-7, 34 + open, 0, 37);
+        ctx.quadraticCurveTo(7, 34 + open, 12, 33);
       } else if (isListening || wakeMode) {
-        ctx.moveTo(-12, 28);
-        ctx.quadraticCurveTo(-6, 38, 0, 34);
-        ctx.quadraticCurveTo(6, 38, 12, 28);
+        ctx.moveTo(-12, 34);
+        ctx.quadraticCurveTo(-8, 44, 0, 40);
+        ctx.quadraticCurveTo(8, 44, 12, 34);
+      } else if (cat.sleepy > 0.7) {
+        ctx.moveTo(-10, 35);
+        ctx.quadraticCurveTo(-5, 39, 0, 38);
+        ctx.quadraticCurveTo(5, 39, 10, 35);
       } else {
-        ctx.moveTo(-10, 28);
-        ctx.quadraticCurveTo(-6, 34, 0, 32);
-        ctx.quadraticCurveTo(6, 34, 10, 28);
+        ctx.moveTo(-10, 34);
+        ctx.quadraticCurveTo(-5, 40, 0, 38);
+        ctx.quadraticCurveTo(5, 40, 10, 34);
       }
       ctx.stroke();
 
       // whiskers
-      ctx.strokeStyle = "rgba(120,140,175,0.42)";
-      ctx.lineWidth = 2;
-      drawWhisker(-35, 20, -72, 12);
-      drawWhisker(-35, 28, -75, 28);
-      drawWhisker(-35, 36, -72, 44);
-      drawWhisker(35, 20, 72, 12);
-      drawWhisker(35, 28, 75, 28);
-      drawWhisker(35, 36, 72, 44);
+      ctx.strokeStyle = "rgba(220,232,255,0.22)";
+      ctx.lineWidth = 1.8;
+      drawWhisker(-26, 26, -82, 18);
+      drawWhisker(-26, 34, -86, 34);
+      drawWhisker(-26, 42, -82, 50);
+      drawWhisker(26, 26, 82, 18);
+      drawWhisker(26, 34, 86, 34);
+      drawWhisker(26, 42, 82, 50);
 
-      ctx.restore();
-    }
-
-    function drawEar(x, y, rotation) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rotation);
-
+      // paws
       ctx.beginPath();
-      ctx.moveTo(0, -60);
-      ctx.quadraticCurveTo(36, -24, 12, 22);
-      ctx.quadraticCurveTo(-6, 10, -18, -10);
-      ctx.quadraticCurveTo(-24, -30, 0, -60);
-      ctx.closePath();
-      ctx.fillStyle = "#fffdfd";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(100,120,160,0.12)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(0, -42);
-      ctx.quadraticCurveTo(18, -18, 4, 4);
-      ctx.quadraticCurveTo(-6, -8, -2, -24);
-      ctx.quadraticCurveTo(0, -34, 0, -42);
-      ctx.closePath();
-      ctx.fillStyle = "rgba(255, 196, 214, 0.72)";
+      ctx.ellipse(-26, 156, 18, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(26, 156, 18, 11, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "#0d1016";
       ctx.fill();
 
       ctx.restore();
@@ -465,7 +587,7 @@
     }
 
     function animate() {
-      drawPet();
+      drawCat();
       requestAnimationFrame(animate);
     }
     animate();
@@ -529,7 +651,7 @@
 
     function startWakeMode() {
       if (!canUseWakeRecognition()) {
-        alert("이 브라우저는 웨이크워드 음성 인식을 지원하지 않을 수 있습니다. 데스크톱 Chrome/Edge 또는 iPad Safari에서 테스트해보세요.");
+        alert("이 브라우저는 웨이크워드 음성 인식을 지원하지 않을 수 있습니다.");
         return;
       }
 
@@ -546,6 +668,7 @@
 
       wakeRecognition.onstart = () => {
         wakeMode = true;
+        setMood("surprised");
         setStatus("이름을 기다리는 중", true);
       };
 
@@ -557,6 +680,7 @@
 
         if (hasWakeWord(transcript) && !isConnecting && !isConnected) {
           wakeMode = false;
+          setMood("surprised");
           setStatus("프링이 깨어나는 중...", true);
           try { wakeRecognition.stop(); } catch {}
           await connectRealtime();
@@ -584,10 +708,9 @@
 
     async function connectRealtime() {
       isConnecting = true;
-      afterWakePromptPlayed = false;
 
       try {
-        const tokenRes = await fetch("/token");
+        const tokenRes = await fetch("/.netlify/functions/token");
         const raw = await tokenRes.text();
         console.log("/token raw response:", raw);
 
@@ -633,16 +756,16 @@
           isConnected = true;
           isConnecting = false;
           stopBtn.disabled = false;
+          setMood("happy");
           setStatus("깨어났어요", true);
 
           await applySensitivity();
 
-          // 이름만 부르고 아직 질문 안 했을 가능성이 높아서 짧게 먼저 반응
           dc.send(JSON.stringify({
             type: "response.create",
             response: {
               modalities: ["audio"],
-              instructions: "사용자가 방금 너를 불렀다. 한국어로 아주 짧게, 귀엽고 부담 없이 '응?' 또는 '왜 불렀어?' 수준으로만 반응해라."
+              instructions: "사용자가 방금 너를 불렀다. 한국어로 아주 짧고 귀엽게, 부담 없이 한마디만 반응해라."
             }
           }));
 
@@ -694,6 +817,7 @@
         case "input_audio_buffer.speech_started":
           isListening = true;
           isSpeaking = false;
+          setMood("surprised");
           setStatus("프링이 듣는 중", true);
           resetIdleDisconnect();
           break;
@@ -707,6 +831,7 @@
         case "output_audio_buffer.started":
           isSpeaking = true;
           isListening = false;
+          setMood("happy");
           setStatus("프링이 말하는 중", true);
           resetIdleDisconnect();
           break;
@@ -760,6 +885,7 @@
       remoteAudio = null;
 
       setStatus("이름을 기다리는 중", true);
+      setMood("idle");
     }
 
     async function stopAll() {
@@ -775,6 +901,7 @@
       setStatus("정지됨", false);
       startBtn.disabled = false;
       stopBtn.disabled = true;
+      setMood("idle");
     }
 
     startBtn.addEventListener("click", async () => {
@@ -785,6 +912,7 @@
 
       startBtn.disabled = true;
       stopBtn.disabled = false;
+      setMood("surprised");
       startWakeMode();
     });
 
